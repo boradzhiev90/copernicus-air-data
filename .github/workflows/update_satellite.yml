@@ -33,5 +33,5 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "Copernicus Bot"
-          git add satellite_data.json
+          git add satellite_data.json history_smolyan.csv
           git diff --quiet && git diff --staged --quiet || (git commit -m "Update Sentinel-5P data" && git push)
