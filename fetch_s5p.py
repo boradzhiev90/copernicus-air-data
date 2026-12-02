@@ -26,7 +26,7 @@ def get_copernicus_token():
     return response.json()["access_token"]
 
 def find_satellite_files():
-    start_date = (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT00:00:00.000Z")
+    start_date = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%dT00:00:00.000Z")
     catalog_url = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products"
     odata_filter = (
         f"Collection/Name eq 'SENTINEL-5P' and "
@@ -34,7 +34,7 @@ def find_satellite_files():
         f"ContentDate/Start gt {start_date} and "
         f"OData.CSC.Intersects(area=geography'SRID=4326;POINT({LON} {LAT})')"
     )
-    params = {"$filter": odata_filter, "$orderby": "ContentDate/Start desc", "$top": 3}
+    params = {"$filter": odata_filter, "$orderby": "ContentDate/Start desc", "$top": 14}
     response = requests.get(catalog_url, params=params, timeout=30)
     response.raise_for_status()
     return response.json().get("value", [])
