@@ -1,5 +1,7 @@
 import os
 import csv
+import hmac
+import hashlib
 import json
 import requests
 import numpy as np
@@ -8,11 +10,17 @@ from datetime import datetime, timedelta, timezone
 
 CDSE_USER = os.environ["CDSE_USER"]
 CDSE_PASS = os.environ["CDSE_PASS"]
+SECRET_KEY = os.environ["DATA_SECRET_KEY"].encode("utf-8")
 
 # GPS координати за гр. Смолян
 CITY_NAME = "Smolyan"
 LAT = 41.5774
 LON = 24.7011
+
+def generate_signature(city, sat_date, no2_val, status):
+    # Създаваме уникален криптографски печат (HMAC-SHA256) върху критичните данни
+    payload = f"{city}|{sat_date}|{no2_val:.2f}|{status}".encode("utf-8")
+    return hmac.new(SECRET_KEY, payload, hashlib.sha256).hexdigest()
 
 def get_copernicus_token():
     url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
@@ -77,26 +85,31 @@ if __name__ == "__main__":
         no2_val = download_and_read_no2(prod["Id"], token)
         if no2_val is not None:
             status = "Normal" if no2_val < 4.5e-5 else ("Moderate" if no2_val < 7.5e-5 else "High")
+            clean_no2 = round(no2_val * 1e5, 2)
+            sat_date = prod["ContentDate"]["Start"][:10]
             result = {
                 "city": CITY_NAME,
                 "lat": LAT,
                 "lon": LON,
-                "s5p_no2": round(no2_val * 1e5, 2),
+                "s5p_no2": clean_no2,
                 "aqi_space": status,
-                "satellite_date": prod["ContentDate"]["Start"][:10],
-                "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                "satellite_date": sat_date,
+                "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                "signature": generate_signature(CITY_NAME, sat_date, clean_no2, status)
             }
             break
 
     if result is None:
+        sat_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         result = {
             "city": CITY_NAME,
             "lat": LAT,
             "lon": LON,
             "s5p_no2": 0.0,
             "aqi_space": "Cloudy",
-            "satellite_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            "satellite_date": sat_date,
+            "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "signature": generate_signature(CITY_NAME, sat_date, 0.0, "Cloudy")
         }
 
     with open("satellite_data.json", "w", encoding="utf-8") as f:
@@ -108,13 +121,14 @@ if __name__ == "__main__":
     with open(csv_file, mode="a", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         if not file_exists:
-            writer.writerow(["Updated_At_UTC", "Satellite_Date", "City", "NO2_e5_mol_m2", "AQI_Space"])
+            writer.writerow(["Updated_At_UTC", "Satellite_Date", "City", "NO2_e5_mol_m2", "AQI_Space", "SHA256_Signature"])
         writer.writerow([
             result["updated_at"],
             result["satellite_date"],
             result["city"],
             result["s5p_no2"],
-            result["aqi_space"]
+            result["aqi_space"],
+            result["signature"]
         ])
 
     print("Готово! Записани данни за Смолян:", result)
