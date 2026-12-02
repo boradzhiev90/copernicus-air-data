@@ -1,4 +1,5 @@
 import os
+import csv
 import json
 import requests
 import numpy as np
@@ -100,4 +101,20 @@ if __name__ == "__main__":
 
     with open("satellite_data.json", "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
+
+    csv_file = "history_smolyan.csv"
+    file_exists = os.path.isfile(csv_file)
+
+    with open(csv_file, mode="a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        if not file_exists:
+            writer.writerow(["Updated_At_UTC", "Satellite_Date", "City", "NO2_e5_mol_m2", "AQI_Space"])
+        writer.writerow([
+            result["updated_at"],
+            result["satellite_date"],
+            result["city"],
+            result["s5p_no2"],
+            result["aqi_space"]
+        ])
+
     print("Готово! Записани данни за Смолян:", result)
