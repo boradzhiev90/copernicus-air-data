@@ -1,0 +1,103 @@
+import os
+import json
+import requests
+import numpy as np
+from netCDF4 import Dataset
+from datetime import datetime, timedelta, timezone
+
+CDSE_USER = os.environ["CDSE_USER"]
+CDSE_PASS = os.environ["CDSE_PASS"]
+
+# GPS координати за гр. Смолян
+CITY_NAME = "Smolyan"
+LAT = 41.5774
+LON = 24.7011
+
+def get_copernicus_token():
+    url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+    data = {
+        "client_id": "cdse-public",
+        "username": CDSE_USER,
+        "password": CDSE_PASS,
+        "grant_type": "password",
+    }
+    response = requests.post(url, data=data, timeout=30)
+    response.raise_for_status()
+    return response.json()["access_token"]
+
+def find_satellite_files():
+    start_date = (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT00:00:00.000Z")
+    catalog_url = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products"
+    odata_filter = (
+        f"Collection/Name eq 'SENTINEL-5P' and "
+        f"contains(Name,'L2__NO2___') and "
+        f"ContentDate/Start gt {start_date} and "
+        f"OData.CSC.Intersects(area=geography'SRID=4326;POINT({LON} {LAT})')"
+    )
+    params = {"$filter": odata_filter, "$orderby": "ContentDate/Start desc", "$top": 3}
+    response = requests.get(catalog_url, params=params, timeout=30)
+    response.raise_for_status()
+    return response.json().get("value", [])
+
+def download_and_read_no2(product_id, token):
+    download_url = f"https://zipper.dataspace.copernicus.eu/odata/v1/Products({product_id})/$value"
+    headers = {"Authorization": f"Bearer {token}"}
+    temp_file = "temp_s5p.nc"
+
+    with requests.get(download_url, headers=headers, stream=True, timeout=180) as r:
+        r.raise_for_status()
+        with open(temp_file, "wb") as f:
+            for chunk in r.iter_content(chunk_size=16384):
+                f.write(chunk)
+
+    with Dataset(temp_file, "r") as nc:
+        prod = nc.groups["PRODUCT"]
+        lats = prod.variables["latitude"][0, :, :]
+        lons = prod.variables["longitude"][0, :, :]
+        no2  = prod.variables["nitrogendioxide_tropospheric_column"][0, :, :]
+        qa   = prod.variables["qa_value"][0, :, :]
+
+        dist = (lats - LAT) ** 2 + (lons - LON) ** 2
+        idx = np.unravel_index(np.argmin(dist), dist.shape)
+        val = float(no2[idx])
+        quality = float(qa[idx])
+
+    os.remove(temp_file)
+    if quality < 0.75 or np.isnan(val):
+        return None
+    return val
+
+if __name__ == "__main__":
+    products = find_satellite_files()
+    token = get_copernicus_token()
+    
+    result = None
+    for prod in products:
+        no2_val = download_and_read_no2(prod["Id"], token)
+        if no2_val is not None:
+            status = "Normal" if no2_val < 4.5e-5 else ("Moderate" if no2_val < 7.5e-5 else "High")
+            result = {
+                "city": CITY_NAME,
+                "lat": LAT,
+                "lon": LON,
+                "s5p_no2": round(no2_val * 1e5, 2),
+                "aqi_space": status,
+                "satellite_date": prod["ContentDate"]["Start"][:10],
+                "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            }
+            break
+
+    if result is None:
+        result = {
+            "city": CITY_NAME,
+            "lat": LAT,
+            "lon": LON,
+            "s5p_no2": 0.0,
+            "aqi_space": "Cloudy",
+            "satellite_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        }
+
+    with open("satellite_data.json", "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+    print("Готово! Записани данни за Смолян:", result)
