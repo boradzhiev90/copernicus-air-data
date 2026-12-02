@@ -27,6 +27,7 @@ jobs:
         env:
           CDSE_USER: ${{ secrets.CDSE_USER }}
           CDSE_PASS: ${{ secrets.CDSE_PASS }}
+          DATA_SECRET_KEY: ${{ secrets.DATA_SECRET_KEY }}
         run: python fetch_s5p.py
 
       - name: Качване на satellite_data.json в GitHub
