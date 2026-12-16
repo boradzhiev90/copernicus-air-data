@@ -2,9 +2,9 @@
   "city": "Smolyan",
   "lat": 41.5774,
   "lon": 24.7011,
-  "s5p_no2": 2.14,
+  "s5p_no2": 2.15,
   "aqi_space": "Normal",
-  "satellite_date": "2026-12-15",
-  "updated_at": "2026-12-15 15:24 UTC",
-  "signature": "6dc741a9f14a09aaac3b7413ab34ebde916a3f97c75efc909d0c6764ad94f042"
+  "satellite_date": "2026-12-16",
+  "updated_at": "2026-12-16 14:37 UTC",
+  "signature": "9c64897ca0ea490e91035f0517cf88d85560c0c2d63256f4037c0ff291aaff79"
 }
